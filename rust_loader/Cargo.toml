@@ -1,0 +1,58 @@
+[package]
+name = "fileless_pe_loader"
+version = "1.0.0"
+edition = "2021"
+description = "Rust rewrite of the FilelessPELoader project: fetches a remote AES-256-CBC encrypted PE over WinHTTP, decrypts it in memory and maps/runs it filelessly. Educational / red-team lab use only."
+license = "MIT"
+
+# ---------------------------------------------------------------------------
+# Build profile tuned like a C2 loader artifact:
+#   - no debug info / panic messages stripped from the binary
+#   - full LTO + single CGU to defeat trivial signature/YARA matching on
+#     function boundaries
+#   - symbols stripped (use `-C strip=symbols`, applied by `strip` below)
+# ---------------------------------------------------------------------------
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+incremental = false
+
+[[bin]]
+name = "fileless_pe_loader"
+path = "src/main.rs"
+
+[target.'cfg(all(target_os = "windows", target_env = "msvc"))'.dependencies]
+# Pure- Rust bindings for the exact Win32 APIs the C++ original uses:
+#   kernel32  : VirtualAlloc / VirtualProtect / LoadLibraryA / GetProcAddress /
+#               CreateProcessA / ReadProcessMemory / TerminateProcess / ExitThread ...
+#   advapi32  : CryptAcquireContextW / CryptCreateHash / CryptHashData /
+#               CryptDeriveKey / CryptDecrypt / *Release*   (advapi32 API set)
+#   winhttp   : WinHttpOpen / WinHttpConnect / WinHttpOpenRequest / ...
+#   shell32   : CommandLineToArgvW          (cmdline masquerading)
+windows = { version = "0.58", features = [
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_Security_Cryptography",
+    "Win32_Networking_WinHttp",
+    "Win32_UI_Shell",
+    "Win32_System_SystemInformation",
+] }
+
+# SHA-256 is used in two places, mirroring the two crypto paths of the original:
+#   1. aes.py parity : key = SHA256(random_16_bytes)          -> payload encryption
+#   2. CryptAPI parity: CALG_AES_256 derived-key re-hashing   -> handled by Windows
+sha2 = "0.10"
+
+[features]
+default = []
+# Enable the ntdll .text classic-API-detection unhooking stage (getNtdll/Unhook).
+# The C++ original defines these functions but never calls them; keep parity via
+# this feature flag so the capability exists without altering default behaviour.
+unhook = []
