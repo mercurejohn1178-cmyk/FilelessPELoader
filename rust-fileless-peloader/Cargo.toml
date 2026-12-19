@@ -1,0 +1,34 @@
+[package]
+name = "rust-fileless-peloader"
+version = "0.1.0"
+edition = "2021"
+description = "Rust rewrite of FilelessPELoader: fetches an AES-encrypted PE over HTTP, decrypts and loads it in memory"
+license = "MIT"
+
+[dependencies]
+# Pure-Rust crypto — identical wire format to the original's CryptoAPI path
+# (SHA-256(key) -> AES-256-CBC, zero IV, PKCS#7 padding).
+aes = { version = "0.9.4", features = ["zeroize"] }
+cbc = { version = "0.2.1", features = ["block-padding"] }
+sha2 = "0.11.3"
+
+# Windows API bindings used by the loader itself.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+    "Win32_System_WindowsProgramming",
+    "Win32_Networking_WinHttp",
+    "Win32_UI_WindowsAndMessaging",
+    "Wdk_System_Memory",
+] }
+
+[profile.release]
+strip = true
+lto = true
